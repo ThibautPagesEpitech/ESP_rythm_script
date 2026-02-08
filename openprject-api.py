@@ -5,6 +5,9 @@ from datetime import date, timedelta
 import re
 import json
 import random
+import math
+import statistics
+import bisect
 
 def parse_iso_duration(duration: str) -> float:
     """
@@ -34,94 +37,134 @@ def list_semaines(debut: str, fin: str):
     fin_int = int(fin[1:])
     return [f"S{i}" for i in range(debut_int, fin_int+ 1)]
 
+def gaussienne(x, mu, sigma):
+    return (1 / (sigma * math.sqrt(2 * math.pi))) * math.exp(
+        -((x - mu) ** 2) / (2 * sigma ** 2)
+    )
 
-def semaines_restantes(jusqua: date) -> list[str]:
-    """
-    Retourne la liste des semaines restantes jusqu'à une date donnée
-    """
-    today = date.today()
-    semaines = set()
+def plus_proche_avec_index(valeurs, cible):
+    index, valeur = min(
+        enumerate(valeurs),
+        key=lambda t: abs(t[1] - cible)
+    )
+    return index
 
-    current = today
-    while current <= jusqua:
-        semaines.add(semaine_from_date(current))
-        current += timedelta(days=7)
+BASE_URL = "https://openproject.thibaut-epitech.ovh"
+API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
+PROJECT_ID = 12
+HREF_PROJECT = f"/api/v3/projects/{PROJECT_ID}"
+HREF_VERSION = f"/api/v3/versions/25"
 
-    # Tri par numéro de semaine
-    return sorted(semaines, key=lambda s: int(s[1:]))
+STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
 
+def graph_story_point(auth):
+    r = requests.get(
+        f"{BASE_URL}{HREF_PROJECT}/work_packages",
+        auth=auth
+    )
+    data = r.json()
+    #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
+    
+    listStoryPointXHours = []
+    for workPackage in data["_embedded"]["elements"]:
+        if workPackage["_links"]["version"]["href"] == HREF_VERSION:
+            if not workPackage["storyPoints"]:
+                sP = random.choice(STORY_POINT_FIBO[:5])
+            else:
+                sP = workPackage["storyPoints"]
+            
+            spentTime = parse_iso_duration(workPackage["spentTime"])
+            if spentTime != 0: 
+                listStoryPointXHours.append((sP,spentTime))
 
+    vals = [y/x for x,y in listStoryPointXHours] 
+    mu = statistics.mean(vals) 
+    sigma = statistics.pstdev(vals)
+    print(vals)
+    print(mu)
+    print(sigma)
 
-def get_all_time_entries(project_id,auth):
-    url = f"{BASE_URL}/time_entries"
-    page = 1
-    all_entries = []
+    x_values = [x/10+mu for x in range(-30, 31)]
+    y_values = [gaussienne(x, mu, sigma) for x in x_values]
 
-    while True:
-        response = requests.get(
-            url,
-            #headers=HEADERS,
-            auth=auth,
-            params={"page": page},
-            json={
-                "filters": [
-                    {
-                        "project": {
-                            "operator": "=",
-                            "values": [str(project_id)]
+    gaussienneMu = gaussienne(mu,mu,sigma) 
+    indexVal80 = plus_proche_avec_index(y_values[int(len(y_values)/2):], gaussienneMu*0.2)
+    indexVal80 += int(len(y_values)/2)
+
+    indexPositif = bisect.bisect_left(x_values,0)
+
+    qc = QuickChart()
+    qc.width = 600
+    qc.height = 300
+    qc.device_pixel_ratio = 2.0
+
+    qc.config = {
+        "type": "line",
+        "data": {
+            "labels": [round(x,1) for x in x_values[indexPositif:]],
+            "datasets": [
+                {
+                    "type": "scatter",
+                    "label": "80% : "+str(round(x_values[indexVal80],1)),
+                    "borderColor": "red",
+                    "data":[
+                        {
+                            "x": round(x_values[indexVal80],1),
+                            "y": round(y_values[indexVal80],1),
+                            "r": 5
                         }
+                    ]
+                },
+                {
+                    "label": "Gaussienne Heure par Story Point",
+                    "data": y_values[indexPositif:],
+                    "borderColor": "rgba(75, 192, 192, 1)",
+                    "borderWidth": 2,
+                    "fill": False,
+                    "pointRadius": 0,
+                    "tension": 0.3
+                }
+            ]
+        },
+        "options": {
+            "title": {
+                "display": True,
+                "text": "",
+            },
+            "annotation": {
+                "annotations": [{
+                    "type": "line",
+                    "mode": "vertical",
+                    "scaleID": "x-axis-0",
+                    "value": round(mu,1),
+                    "borderColor": "red",
+                    "borderWidth": 2,
+                    "label": {
+                        "enabled": True,
+                        "content": "Moyenne : " + str(round(mu,1)),
+                        "xAdjust": 0,
+                        "yAdjust": 0,
                     }
-                ]
+                }]
+            },
+            "scales": {
+                "yAxes": [
+                    {
+                        "type": 'linear',
+                        "ticks": {},
+                    },
+                ],
             }
-        )
-        response.raise_for_status()
-        data = response.json()
+        }
+    }
 
-        #print(data)
+    qc.to_file("./gaussienne.png")
 
-        all_entries.extend(data["_embedded"]["elements"])
+    return 0
 
-        if not "page" in data or data["page"].get("next"):
-            break
-
-        page += 1
-
-    return all_entries
-
-
-def heures_par_ticket(time_entries):
-    result = {}
-
-    for entry in time_entries:
-        wp = entry["_links"]["workPackage"]
-        wp_id = wp["href"][-3:]
-        wp_subject = wp["href"]
-        hours = entry["hours"]
-
-        if wp_id not in result:
-            result[wp_id] = {
-                "subject": wp_subject,
-                "total_hours": 0
-            }
-
-        result[wp_id]["total_hours"] += parse_iso_duration(hours)
-
-    return result
-
-def main():
-    BASE_URL = "https://openproject.thibaut-epitech.ovh"
-    API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
-    PROJECT_ID = 12
-    HREF_PROJECT = f"/api/v3/projects/{PROJECT_ID}"
-    HREF_VERSION = f"/api/v3/versions/25"
-
-    STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
-
+def graph_burndown(auth):
     semaineActuel = semaine_from_date(date.today())
     numSemaineActuel = int(semaineActuel[1:])
-    #print(semaineActuel)
-
-    auth = HTTPBasicAuth("apikey", API_KEY)
     
     # Récupération des infos du sprint
     # TODO récupérer tous les sprint et garder uniquement le sprint en cours
@@ -144,37 +187,25 @@ def main():
         auth=auth
     )
     data = r.json()
-    # print(data.keys())
-    # print(data["_embedded"].keys())
-    # print(data["_embedded"]["elements"][0].keys())
-    # print(json.dumps(data["_embedded"]["elements"][0], indent=2))
     
     listWorkPackage = []
 
-    i=0
     for workPackage in data["_embedded"]["elements"]:
-        if i == 0 and workPackage["_links"]["version"]["href"] == HREF_VERSION:
-            #if workPackage["storyPoints"]:
-                #i = 1
-                #print(json.dumps(workPackage, indent=2))
+        if workPackage["_links"]["version"]["href"] == HREF_VERSION:
+            if not workPackage["storyPoints"]:
+                sP = random.choice(STORY_POINT_FIBO[:5])
+            else:
+                sP = workPackage["storyPoints"]
 
-                if not workPackage["storyPoints"]:
-                    sP = random.choice(STORY_POINT_FIBO)
-                else:
-                    sP = workPackage["storyPoints"]
-
-                listWorkPackage.append({
-                    "id":workPackage["id"],
-                    "storyPoints":sP,
-                    "dateFin":workPackage["dueDate"],
-                })
-
-    #print(json.dumps(listWorkPackage, indent=2))
+            listWorkPackage.append({
+                "id":workPackage["id"],
+                "storyPoints":sP,
+                "dateFin":workPackage["dueDate"],
+            })
 
     listStoryPointsRestant = []
     for semaine in list_semaines_sprint:
         numSemaine = int(semaine[1:])
-        #si la semaine de cloture du wP est >= a la semaine en cours on compte
         storyPointsRestant = 0
         for workPackage in listWorkPackage:
             if numSemaine >= numSemaineActuel:
@@ -189,19 +220,9 @@ def main():
         
         listStoryPointsRestant.append(storyPointsRestant)
 
-    #print(list_semaines_sprint)
-    #print(listStoryPointsRestant)
-    
     storyPointsSprint = listStoryPointsRestant[0]
     storyPointsIdealParSemaine = storyPointsSprint/(len(list_semaines_sprint)-1)
     listStoryPointsIdeal = [storyPointsSprint-storyPointsIdealParSemaine*i for i in range(0,len(list_semaines_sprint))]
-
-    #i = 0
-    #REFACTOR
-    #for i in range(0,len(list_semaines_sprint)):
-    #    listStoryPointsIdeal.append(storyPointsSprint-storyPointsIdealParSemaine * i)
-
-
 
     qc = QuickChart()
     qc.width = 500
@@ -216,11 +237,11 @@ def main():
                     "type": "line",
                     "label": "Idéal",
                     "data": listStoryPointsIdeal,
-                    "borderColor": "rgba(255, 99, 132, 1)",
+                    "borderColor": "rgba(22, 163, 74, 1)",
                     "borderWidth": 2,
                     "fill": False,
                     "tension": 0.1,
-                    "pointRadius": 3
+                    "pointRadius":0 
                 },
                 {
                     "label": "Story Point",
@@ -253,96 +274,10 @@ def main():
 
     return 0
 
-main()
+auth = HTTPBasicAuth("apikey", API_KEY)
+graph_burndown(auth)
+graph_story_point(auth)
 exit()
 
 
-# C est chouette mais osef pour l'instant
 # Et en fait ça sert à rien il suffit de faire workPackage["spentTime"]
-r = requests.get(
-    f"{BASE_URL}{workPackage["_links"]["timeEntries"]["href"]}",
-    auth=auth
-)
-data = r.json()
-
-if data["count"] != 0:
-    #print(json.dumps(data, indent=2))
-    heuresTicket = 0
-    # TODO _embedded ou elements peuvent ne pas exister A TESTER !
-    for timeEntrie in data["_embedded"]["elements"]:
-        heuresTicket += parse_iso_duration(timeEntrie["hours"])
-        print(heuresTicket)
-# fin de c'est chouette
-
-
-entries = get_all_time_entries("ESP-rhythm_game",auth)
-
-heures_tickets = heures_par_ticket(entries)
-
-# for wp_id, data in heures_tickets.items():
-#     print(f"#{wp_id} - {data['subject']} : {data['total_hours']}h")
-
-
-#print(data)
-
-i=0
-
-sPNew=0
-sPG=0
-sPC=0
-
-start_date = False
-date_cible = date(2026, 3, 1)
-semaines = semaines_restantes(date_cible)
-
-hours_by_semaine = {key:0 for key in semaines}
-
-
-
-for workPackage in data:
-    #print("-------------------------")
-    if i==0:
-        print(workPackage)
-        i=1
-
-    #print(workPackage["storyPoints"])
-    #print(workPackage["spentTime"])
-    for workPackageKey in workPackage["_links"]:
-        #print(workPackageKey)
-        #print(workPackage["_links"]["timeEntries"])
-        #print(workPackageInfo.keys())
-        if workPackage["_links"]["version"] == "Sprint 1":
-            if workPackage["_links"]["status"] in ["New", ""]:
-                sPNew=0
-            elif workPackage["_links"]["status"] in ["In progress", ""]:
-                sPNew=0
-            elif workPackage["_links"]["status"] in ["Developed"]:
-                sPNew=0
-        if workPackageKey in ["version","status"]:
-            pass
-            #print(workPackage["_links"][workPackageKey])
-        
-    #print(workPackage["version"])
-
-
-
-
-
-
-
-qc = QuickChart()
-qc.width = 500
-qc.height = 300
-qc.device_pixel_ratio = 2.0
-qc.config = {
-    "type": "bar",
-    "data": {
-        "labels": semaines,
-        "datasets": [{
-            "label": "Story Point",
-            "data": [1, 2]
-        }]
-    }
-}
-
-qc.to_file('/home/epitech/epitech/projet-rhythm/mychart.png')
