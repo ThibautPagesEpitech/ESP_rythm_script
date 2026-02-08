@@ -117,6 +117,10 @@ def main():
 
     STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
 
+    semaineActuel = semaine_from_date(date.today())
+    numSemaineActuel = int(semaineActuel[1:])
+    #print(semaineActuel)
+
     auth = HTTPBasicAuth("apikey", API_KEY)
     
     # Récupération des infos du sprint
@@ -168,12 +172,20 @@ def main():
     #print(json.dumps(listWorkPackage, indent=2))
 
     listStoryPointsRestant = []
-    for semaine in list_semaines_sprint: 
+    for semaine in list_semaines_sprint:
+        numSemaine = int(semaine[1:])
         #si la semaine de cloture du wP est >= a la semaine en cours on compte
         storyPointsRestant = 0
         for workPackage in listWorkPackage:
-            if int(semaine_from_date(date.fromisoformat(workPackage["dateFin"]))[1:]) >= int(semaine[1:]):
-                storyPointsRestant += workPackage["storyPoints"]
+            if numSemaine >= numSemaineActuel:
+                storyPointsRestant += 0
+            else:
+                if not workPackage["dateFin"]:
+                    storyPointsRestant += workPackage["storyPoints"]
+                else:
+                    numSemaineWorkPackage = int(semaine_from_date(date.fromisoformat(workPackage["dateFin"]))[1:])
+                    if numSemaineWorkPackage >= int(semaine[1:]):
+                        storyPointsRestant += workPackage["storyPoints"]
         
         listStoryPointsRestant.append(storyPointsRestant)
 
@@ -188,6 +200,7 @@ def main():
     #REFACTOR
     #for i in range(0,len(list_semaines_sprint)):
     #    listStoryPointsIdeal.append(storyPointsSprint-storyPointsIdealParSemaine * i)
+
 
 
     qc = QuickChart()
@@ -217,6 +230,22 @@ def main():
                     "borderWidth": 1
                 }
             ]
+        },
+        "options": {
+            "title": {
+                "display": True,
+                "text": "SPRINT 1",
+            },
+            "annotation": {
+                "annotations": [{
+                    "type": "line",
+                    "mode": "vertical",
+                    "scaleID": "x-axis-0",
+                    "value": semaineActuel,
+                    "borderColor": "red",
+                    "borderWidth": 2,
+                }]
+            }
         }
     }
 
