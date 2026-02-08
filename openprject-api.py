@@ -3,6 +3,8 @@ from requests.auth import HTTPBasicAuth
 from quickchart import QuickChart
 from datetime import date, timedelta
 import re
+import json
+import random
 
 def parse_iso_duration(duration: str) -> float:
     """
@@ -26,6 +28,12 @@ def semaine_from_date(d: date) -> str:
     """
     semaine = d.isocalendar().week
     return f"S{semaine}"
+
+def list_semaines(debut: str, fin: str):
+    debut_int = int(debut[1:])
+    fin_int = int(fin[1:])
+    return [f"S{i}" for i in range(debut_int, fin_int+ 1)]
+
 
 def semaines_restantes(jusqua: date) -> list[str]:
     """
@@ -100,13 +108,142 @@ def heures_par_ticket(time_entries):
 
     return result
 
+def main():
+    BASE_URL = "https://openproject.thibaut-epitech.ovh"
+    API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
+    PROJECT_ID = 12
+    HREF_PROJECT = f"/api/v3/projects/{PROJECT_ID}"
+    HREF_VERSION = f"/api/v3/versions/25"
 
-BASE_URL = "https://openproject.thibaut-epitech.ovh/api/v3"
-API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
-PROJECT_ID = 12
+    STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
 
-auth = HTTPBasicAuth("apikey", API_KEY)
+    auth = HTTPBasicAuth("apikey", API_KEY)
+    
+    # Récupération des infos du sprint
+    # TODO récupérer tous les sprint et garder uniquement le sprint en cours
+    r = requests.get(
+        f"{BASE_URL}{HREF_VERSION}",
+        auth=auth
+    )
+    data = r.json()
 
+    sprint_name = data["name"]
+    sprint_start_semaine = semaine_from_date(date.fromisoformat(data["startDate"]))
+    sprint_end_semaine = semaine_from_date(date.fromisoformat(data["endDate"]))
+
+    list_semaines_sprint = list_semaines(sprint_start_semaine, sprint_end_semaine)
+
+    # Récupération des workPackage du projet
+    # TODO vérifier ce qui se passe si il y a plusieurs "pages"
+    r = requests.get(
+        f"{BASE_URL}{HREF_PROJECT}/work_packages",
+        auth=auth
+    )
+    data = r.json()
+    # print(data.keys())
+    # print(data["_embedded"].keys())
+    # print(data["_embedded"]["elements"][0].keys())
+    # print(json.dumps(data["_embedded"]["elements"][0], indent=2))
+    
+    listWorkPackage = []
+
+    i=0
+    for workPackage in data["_embedded"]["elements"]:
+        if i == 0 and workPackage["_links"]["version"]["href"] == HREF_VERSION:
+            #if workPackage["storyPoints"]:
+                #i = 1
+                #print(json.dumps(workPackage, indent=2))
+
+                if not workPackage["storyPoints"]:
+                    sP = random.choice(STORY_POINT_FIBO)
+                else:
+                    sP = workPackage["storyPoints"]
+
+                listWorkPackage.append({
+                    "id":workPackage["id"],
+                    "storyPoints":sP,
+                    "dateFin":workPackage["dueDate"],
+                })
+
+    #print(json.dumps(listWorkPackage, indent=2))
+
+    listStoryPointsRestant = []
+    for semaine in list_semaines_sprint: 
+        #si la semaine de cloture du wP est >= a la semaine en cours on compte
+        storyPointsRestant = 0
+        for workPackage in listWorkPackage:
+            if int(semaine_from_date(date.fromisoformat(workPackage["dateFin"]))[1:]) >= int(semaine[1:]):
+                storyPointsRestant += workPackage["storyPoints"]
+        
+        listStoryPointsRestant.append(storyPointsRestant)
+
+    #print(list_semaines_sprint)
+    #print(listStoryPointsRestant)
+    
+    storyPointsSprint = listStoryPointsRestant[0]
+    storyPointsIdealParSemaine = storyPointsSprint/(len(list_semaines_sprint)-1)
+    listStoryPointsIdeal = [storyPointsSprint-storyPointsIdealParSemaine*i for i in range(0,len(list_semaines_sprint))]
+
+    #i = 0
+    #REFACTOR
+    #for i in range(0,len(list_semaines_sprint)):
+    #    listStoryPointsIdeal.append(storyPointsSprint-storyPointsIdealParSemaine * i)
+
+
+    qc = QuickChart()
+    qc.width = 500
+    qc.height = 300
+    qc.device_pixel_ratio = 2.0
+    qc.config = {
+        "type": "bar",
+        "data": {
+            "labels": list_semaines_sprint,
+            "datasets": [
+                {
+                    "type": "line",
+                    "label": "Idéal",
+                    "data": listStoryPointsIdeal,
+                    "borderColor": "rgba(255, 99, 132, 1)",
+                    "borderWidth": 2,
+                    "fill": False,
+                    "tension": 0.1,
+                    "pointRadius": 3
+                },
+                {
+                    "label": "Story Point",
+                    "data": listStoryPointsRestant,
+                    "backgroundColor": "rgba(54, 162, 235, 0.6)",
+                    "borderColor": "rgba(54, 162, 235, 1)",
+                    "borderWidth": 1
+                }
+            ]
+        }
+    }
+
+    qc.to_file('./burdownChart.png')
+
+    return 0
+
+main()
+exit()
+
+
+# C est chouette mais osef pour l'instant
+# Et en fait ça sert à rien il suffit de faire workPackage["spentTime"]
+r = requests.get(
+    f"{BASE_URL}{workPackage["_links"]["timeEntries"]["href"]}",
+    auth=auth
+)
+data = r.json()
+
+if data["count"] != 0:
+    #print(json.dumps(data, indent=2))
+    heuresTicket = 0
+    # TODO _embedded ou elements peuvent ne pas exister A TESTER !
+    for timeEntrie in data["_embedded"]["elements"]:
+        heuresTicket += parse_iso_duration(timeEntrie["hours"])
+        print(heuresTicket)
+# fin de c'est chouette
 
 
 entries = get_all_time_entries("ESP-rhythm_game",auth)
@@ -117,11 +254,6 @@ heures_tickets = heures_par_ticket(entries)
 #     print(f"#{wp_id} - {data['subject']} : {data['total_hours']}h")
 
 
-r = requests.get(
-    f"{BASE_URL}/projects/{PROJECT_ID}/work_packages",
-    auth=auth
-)
-data = r.json()["_embedded"]["elements"]
 #print(data)
 
 i=0
@@ -139,13 +271,13 @@ hours_by_semaine = {key:0 for key in semaines}
 
 
 for workPackage in data:
-    print("-------------------------")
+    #print("-------------------------")
     if i==0:
         print(workPackage)
         i=1
 
-    print(workPackage["storyPoints"])
-    print(workPackage["spentTime"])
+    #print(workPackage["storyPoints"])
+    #print(workPackage["spentTime"])
     for workPackageKey in workPackage["_links"]:
         #print(workPackageKey)
         #print(workPackage["_links"]["timeEntries"])
