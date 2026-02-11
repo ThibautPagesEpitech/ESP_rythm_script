@@ -54,8 +54,48 @@ API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
 PROJECT_ID = 12
 HREF_PROJECT = f"/api/v3/projects/{PROJECT_ID}"
 HREF_VERSION = f"/api/v3/versions/25"
+HREF_BACKLOG = f"/api/v3/versions/26"
+DATE_RENDU = "2026-05-22"
+
 
 STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
+
+# RESCOP DU PROJET : COMBIEN DE FEATURE PEUT-ON FAIRE JUSQU'AU RENDU
+# 1 ) recuperer les storyPoint des features dans le backlog
+# 2 ) calculer le nombre de semaines restantes jusqu'au rendu
+# 3 ) calcluler sur la base de la moyenne d'heures passés par semaine et
+#     de la moyenne de heures par StoryPoint le delta entre les 
+#     storyPointsRestantRendu et la somme du backlog
+#  => Est-ce que c'est ok pour le rendu ?
+def calc_sp_backlog(auth, sPMoyen, tMoyen):
+    r = requests.get(
+        f"{BASE_URL}{HREF_PROJECT}/work_packages",
+        auth=auth
+    )
+    data = r.json()
+    
+    sommeStoryPointBacklog = 0
+    for workPackage in data["_embedded"]["elements"]:
+        if workPackage["_links"]["version"]["href"] == HREF_BACKLOG:
+            if not workPackage["storyPoints"]:
+                sommeStoryPointBacklog += random.choice(STORY_POINT_FIBO[:5])
+            else:
+                sommeStoryPointBacklog += workPackage["storyPoints"]
+
+    semaineRendu = semaine_from_date(date.fromisoformat(DATE_RENDU))
+    semaineActuel = semaine_from_date(date.today())
+    
+    heuresRestantesRendu = len(list_semaines(semaineActuel,semaineRendu)) * tMoyen
+    storyPointsRestantRendu = heuresRestantesRendu * sPMoyen
+
+    print(">>>")
+    print("tMoyen : ",tMoyen)
+    print("sPMoyen : ",sPMoyen)
+    print("heuresRestantesRendu : ",heuresRestantesRendu)
+    print("storyPointsRestantRendu : ",storyPointsRestantRendu)
+    print("<<<")
+
+    return storyPointsRestantRendu - sommeStoryPointBacklog
 
 def graph_story_point(auth):
     r = requests.get(
@@ -160,7 +200,7 @@ def graph_story_point(auth):
 
     qc.to_file("./gaussienne.png")
 
-    return 0
+    return round(mu,1)
 
 def graph_burndown(auth):
     semaineActuel = semaine_from_date(date.today())
@@ -276,7 +316,12 @@ def graph_burndown(auth):
 
 auth = HTTPBasicAuth("apikey", API_KEY)
 graph_burndown(auth)
-graph_story_point(auth)
+sPMoyen = graph_story_point(auth)
+tMoyen = 5.2
+storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
+
+print(storyPointsDispo)
+
 exit()
 
 
