@@ -1,5 +1,7 @@
 
-
 rythm_env/
+venv/
 
+.env
 
+*.png

@@ -8,6 +8,8 @@ import random
 import math
 import statistics
 import bisect
+import os
+from dotenv import load_dotenv
 
 def parse_iso_duration(duration: str) -> float:
     """
@@ -49,16 +51,6 @@ def plus_proche_avec_index(valeurs, cible):
     )
     return index
 
-BASE_URL = "https://openproject.thibaut-epitech.ovh"
-API_KEY = "1491715306804e653e66d71fafaf8eb4d31ba411ae123cd296782b0ef1b7b977"
-PROJECT_ID = 12
-HREF_PROJECT = f"/api/v3/projects/{PROJECT_ID}"
-HREF_VERSION = f"/api/v3/versions/25"
-HREF_BACKLOG = f"/api/v3/versions/26"
-DATE_RENDU = "2026-05-22"
-
-
-STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
 
 # RESCOP DU PROJET : COMBIEN DE FEATURE PEUT-ON FAIRE JUSQU'AU RENDU
 # 1 ) recuperer les storyPoint des features dans le backlog
@@ -86,7 +78,7 @@ def calc_sp_backlog(auth, sPMoyen, tMoyen):
     semaineActuel = semaine_from_date(date.today())
     
     heuresRestantesRendu = len(list_semaines(semaineActuel,semaineRendu)) * tMoyen
-    storyPointsRestantRendu = heuresRestantesRendu * sPMoyen
+    storyPointsRestantRendu = heuresRestantesRendu / sPMoyen
 
     print(">>>")
     print("tMoyen : ",tMoyen)
@@ -133,72 +125,73 @@ def graph_story_point(auth):
 
     indexPositif = bisect.bisect_left(x_values,0)
 
-    qc = QuickChart()
-    qc.width = 600
-    qc.height = 300
-    qc.device_pixel_ratio = 2.0
+    if GEN_GRAPH:
+        qc = QuickChart()
+        qc.width = 600
+        qc.height = 300
+        qc.device_pixel_ratio = 2.0
 
-    qc.config = {
-        "type": "line",
-        "data": {
-            "labels": [round(x,1) for x in x_values[indexPositif:]],
-            "datasets": [
-                {
-                    "type": "scatter",
-                    "label": "80% : "+str(round(x_values[indexVal80],1)),
-                    "borderColor": "red",
-                    "data":[
-                        {
-                            "x": round(x_values[indexVal80],1),
-                            "y": round(y_values[indexVal80],1),
-                            "r": 5
-                        }
-                    ]
-                },
-                {
-                    "label": "Gaussienne Heure par Story Point",
-                    "data": y_values[indexPositif:],
-                    "borderColor": "rgba(75, 192, 192, 1)",
-                    "borderWidth": 2,
-                    "fill": False,
-                    "pointRadius": 0,
-                    "tension": 0.3
-                }
-            ]
-        },
-        "options": {
-            "title": {
-                "display": True,
-                "text": "",
-            },
-            "annotation": {
-                "annotations": [{
-                    "type": "line",
-                    "mode": "vertical",
-                    "scaleID": "x-axis-0",
-                    "value": round(mu,1),
-                    "borderColor": "red",
-                    "borderWidth": 2,
-                    "label": {
-                        "enabled": True,
-                        "content": "Moyenne : " + str(round(mu,1)),
-                        "xAdjust": 0,
-                        "yAdjust": 0,
-                    }
-                }]
-            },
-            "scales": {
-                "yAxes": [
+        qc.config = {
+            "type": "line",
+            "data": {
+                "labels": [round(x,1) for x in x_values[indexPositif:]],
+                "datasets": [
                     {
-                        "type": 'linear',
-                        "ticks": {},
+                        "type": "scatter",
+                        "label": "80% : "+str(round(x_values[indexVal80],1)),
+                        "borderColor": "red",
+                        "data":[
+                            {
+                                "x": round(x_values[indexVal80],1),
+                                "y": round(y_values[indexVal80],1),
+                                "r": 5
+                            }
+                        ]
                     },
-                ],
+                    {
+                        "label": "Gaussienne Heure par Story Point",
+                        "data": y_values[indexPositif:],
+                        "borderColor": "rgba(75, 192, 192, 1)",
+                        "borderWidth": 2,
+                        "fill": False,
+                        "pointRadius": 0,
+                        "tension": 0.3
+                    }
+                ]
+            },
+            "options": {
+                "title": {
+                    "display": True,
+                    "text": "",
+                },
+                "annotation": {
+                    "annotations": [{
+                        "type": "line",
+                        "mode": "vertical",
+                        "scaleID": "x-axis-0",
+                        "value": round(mu,1),
+                        "borderColor": "red",
+                        "borderWidth": 2,
+                        "label": {
+                            "enabled": True,
+                            "content": "Moyenne : " + str(round(mu,1)),
+                            "xAdjust": 0,
+                            "yAdjust": 0,
+                        }
+                    }]
+                },
+                "scales": {
+                    "yAxes": [
+                        {
+                            "type": 'linear',
+                            "ticks": {},
+                        },
+                    ],
+                }
             }
         }
-    }
 
-    qc.to_file("./gaussienne.png")
+        qc.to_file("./gaussienne.png")
 
     return round(mu,1)
 
@@ -263,56 +256,68 @@ def graph_burndown(auth):
     storyPointsSprint = listStoryPointsRestant[0]
     storyPointsIdealParSemaine = storyPointsSprint/(len(list_semaines_sprint)-1)
     listStoryPointsIdeal = [storyPointsSprint-storyPointsIdealParSemaine*i for i in range(0,len(list_semaines_sprint))]
-
-    qc = QuickChart()
-    qc.width = 500
-    qc.height = 300
-    qc.device_pixel_ratio = 2.0
-    qc.config = {
-        "type": "bar",
-        "data": {
-            "labels": list_semaines_sprint,
-            "datasets": [
-                {
-                    "type": "line",
-                    "label": "Idéal",
-                    "data": listStoryPointsIdeal,
-                    "borderColor": "rgba(22, 163, 74, 1)",
-                    "borderWidth": 2,
-                    "fill": False,
-                    "tension": 0.1,
-                    "pointRadius":0 
-                },
-                {
-                    "label": "Story Point",
-                    "data": listStoryPointsRestant,
-                    "backgroundColor": "rgba(54, 162, 235, 0.6)",
-                    "borderColor": "rgba(54, 162, 235, 1)",
-                    "borderWidth": 1
-                }
-            ]
-        },
-        "options": {
-            "title": {
-                "display": True,
-                "text": "SPRINT 1",
+    
+    if GEN_GRAPH :
+        qc = QuickChart()
+        qc.width = 500
+        qc.height = 300
+        qc.device_pixel_ratio = 2.0
+        qc.config = {
+            "type": "bar",
+            "data": {
+                "labels": list_semaines_sprint,
+                "datasets": [
+                    {
+                        "type": "line",
+                        "label": "Idéal",
+                        "data": listStoryPointsIdeal,
+                        "borderColor": "rgba(22, 163, 74, 1)",
+                        "borderWidth": 2,
+                        "fill": False,
+                        "tension": 0.1,
+                        "pointRadius":0 
+                    },
+                    {
+                        "label": "Story Point",
+                        "data": listStoryPointsRestant,
+                        "backgroundColor": "rgba(54, 162, 235, 0.6)",
+                        "borderColor": "rgba(54, 162, 235, 1)",
+                        "borderWidth": 1
+                    }
+                ]
             },
-            "annotation": {
-                "annotations": [{
-                    "type": "line",
-                    "mode": "vertical",
-                    "scaleID": "x-axis-0",
-                    "value": semaineActuel,
-                    "borderColor": "red",
-                    "borderWidth": 2,
-                }]
+            "options": {
+                "title": {
+                    "display": True,
+                    "text": "SPRINT 1",
+                },
+                "annotation": {
+                    "annotations": [{
+                        "type": "line",
+                        "mode": "vertical",
+                        "scaleID": "x-axis-0",
+                        "value": semaineActuel,
+                        "borderColor": "red",
+                        "borderWidth": 2,
+                    }]
+                }
             }
         }
-    }
 
-    qc.to_file('./burdownChart.png')
+        qc.to_file('./burdownChart.png')
 
     return 0
+
+load_dotenv()
+
+BASE_URL = os.getenv("BASE_URL")
+API_KEY = os.getenv("API_KEY")
+HREF_PROJECT = os.getenv("HREF_PROJECT")
+HREF_VERSION = os.getenv("HREF_VERSION")
+HREF_BACKLOG = os.getenv("HREF_BACKLOG")
+DATE_RENDU = os.getenv("DATE_RENDU")
+STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
+GEN_GRAPH = bool(os.getenv("GEN_GRAPH"))
 
 auth = HTTPBasicAuth("apikey", API_KEY)
 graph_burndown(auth)
@@ -321,6 +326,26 @@ tMoyen = 5.2
 storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
 
 print(storyPointsDispo)
+
+r = requests.get(
+    f"{BASE_URL}{HREF_PROJECT}",
+    auth=auth
+)
+data = r.json()
+#print(json.dumps(data,indent=2))
+
+data = {
+    "statusExplanation": {
+            "raw" : "Nombre de story point restants à attribuer : " + str(storyPointsDispo),
+    }
+}
+r = requests.patch(
+        f"{BASE_URL}{HREF_PROJECT}",
+        json=data,
+        auth=auth
+)
+
+
 
 exit()
 
