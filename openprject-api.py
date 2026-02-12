@@ -80,17 +80,14 @@ def calc_sp_backlog(auth, sPMoyen, tMoyen):
     heuresRestantesRendu = len(list_semaines(semaineActuel,semaineRendu)) * tMoyen
     storyPointsRestantRendu = heuresRestantesRendu / sPMoyen
 
-    print(">>>")
-    print("tMoyen : ",tMoyen)
-    print("sPMoyen : ",sPMoyen)
-    print("heuresRestantesRendu : ",heuresRestantesRendu)
-    print("storyPointsRestantRendu : ",storyPointsRestantRendu)
-    print("<<<")
+    #print(">>>")
+    #print("tMoyen : ",tMoyen)
+    #print("sPMoyen : ",sPMoyen)
+    #print("heuresRestantesRendu : ",heuresRestantesRendu)
+    #print("storyPointsRestantRendu : ",storyPointsRestantRendu)
+    #print("<<<")
 
     return storyPointsRestantRendu - sommeStoryPointBacklog
-
-PREMIERE_SEMAINE = "S3"
-DERNIERE_SEMAINE = ""
 
 def graph_temps_semaine(auth):
     
@@ -99,7 +96,7 @@ def graph_temps_semaine(auth):
     # listSemaines = list_semaines(PREMIERE_SEMAINE, semaineActuel)
 
     r = requests.get(
-        f"{BASE_URL}{HREF_VERSION}",
+        f"{BASE_URL}{HREF_SPRINT1}",
         auth=auth
     )
     data = r.json()
@@ -126,7 +123,7 @@ def graph_temps_semaine(auth):
             hoursTimeEntrie = parse_iso_duration(timeEntrie["hours"])
             dictSemaines[semaineTimeEntrie] += hoursTimeEntrie
 
-    print(json.dumps(dictSemaines,indent=2))
+    #print(json.dumps(dictSemaines,indent=2))
 
     listHoursSemaine = []
     for semaine in listSemaines:
@@ -134,56 +131,55 @@ def graph_temps_semaine(auth):
 
     moyenneHours = statistics.mean(listHoursSemaine)
  
-    qc = QuickChart()
-    qc.width = 600
-    qc.height = 300
-    qc.device_pixel_ratio = 2.0
+    if GEN_GRAPH:
+        qc = QuickChart()
+        qc.width = 600
+        qc.height = 300
+        qc.device_pixel_ratio = 2.0
 
-    qc.config = {
-        "type": "line",
-        "data": {
-            "labels": listSemaines,
-            "datasets": [
-                {
-                    "label": "Temps passe",
-                    "data": listHoursSemaine,
-                    "borderColor": "rgba(75, 192, 192, 1)",
-                    "borderWidth": 2,
-                    "fill": False,
-                    "pointRadius": 0,
-                    #"tension": 0.3
-                }
-            ]
-        },
-        "options": {
-            "title": {
-                "display": True,
-                "text": "",
-            },
-            "annotation": {
-                "annotations": [{
-                    "type": "line",
-                    "mode": "horizontal",
-                    "scaleID": "y-axis-0",
-                    "value": moyenneHours,
-                    "borderColor": "red",
-                    "borderWidth": 2,
-                    "label": {
-                        "enabled": True,
-                        "content": "Moyenne : " + str(round(moyenneHours,1)),
-                        "xAdjust": 0,
-                        "yAdjust": 0,
+        qc.config = {
+            "type": "line",
+            "data": {
+                "labels": listSemaines,
+                "datasets": [
+                    {
+                        "label": "Temps passe",
+                        "data": listHoursSemaine,
+                        "borderColor": "rgba(75, 192, 192, 1)",
+                        "borderWidth": 2,
+                        "fill": False,
+                        "pointRadius": 0,
+                        #"tension": 0.3
                     }
-                }]
+                ]
+            },
+            "options": {
+                "title": {
+                    "display": True,
+                    "text": "",
+                },
+                "annotation": {
+                    "annotations": [{
+                        "type": "line",
+                        "mode": "horizontal",
+                        "scaleID": "y-axis-0",
+                        "value": moyenneHours,
+                        "borderColor": "red",
+                        "borderWidth": 2,
+                        "label": {
+                            "enabled": True,
+                            "content": "Moyenne : " + str(round(moyenneHours,1)),
+                            "xAdjust": 0,
+                            "yAdjust": 0,
+                        }
+                    }]
+                }
             }
         }
-    }
 
-    qc.to_file("./temps_semaine.png")
+        qc.to_file("./temps_semaine.png")
 
-    return 0
-
-
+    return round(moyenneHours,1)
 
 
 def graph_story_point(auth):
@@ -196,7 +192,7 @@ def graph_story_point(auth):
     
     listStoryPointXHours = []
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_VERSION:
+        if workPackage["_links"]["version"]["href"] == HREF_SPRINT1:
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -209,9 +205,9 @@ def graph_story_point(auth):
     vals = [y/x for x,y in listStoryPointXHours] 
     mu = statistics.mean(vals) 
     sigma = statistics.pstdev(vals)
-    print(vals)
-    print(mu)
-    print(sigma)
+    #print(vals)
+    #print(mu)
+    #print(sigma)
 
     x_values = [x/10+mu for x in range(-30, 31)]
     y_values = [gaussienne(x, mu, sigma) for x in x_values]
@@ -299,7 +295,7 @@ def graph_burndown(auth):
     # Récupération des infos du sprint
     # TODO récupérer tous les sprint et garder uniquement le sprint en cours
     r = requests.get(
-        f"{BASE_URL}{HREF_VERSION}",
+        f"{BASE_URL}{HREF_SPRINT1}",
         auth=auth
     )
     data = r.json()
@@ -321,7 +317,7 @@ def graph_burndown(auth):
     listWorkPackage = []
 
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_VERSION:
+        if workPackage["_links"]["version"]["href"] == HREF_SPRINT1:
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -405,12 +401,15 @@ def graph_burndown(auth):
 
     return 0
 
+
+
 load_dotenv()
 
 BASE_URL = os.getenv("BASE_URL")
 API_KEY = os.getenv("API_KEY")
 HREF_PROJECT = os.getenv("HREF_PROJECT")
-HREF_VERSION = os.getenv("HREF_VERSION")
+HREF_SPRINT1 = os.getenv("HREF_SPRINT1")
+HREF_SPRINT2 = os.getenv("HREF_SPRINT2")
 HREF_BACKLOG = os.getenv("HREF_BACKLOG")
 DATE_RENDU = os.getenv("DATE_RENDU")
 STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
@@ -418,20 +417,10 @@ GEN_GRAPH = bool(os.getenv("GEN_GRAPH"))
 
 auth = HTTPBasicAuth("apikey", API_KEY)
 
-graph_temps_semaine(auth)
 graph_burndown(auth)
 sPMoyen = graph_story_point(auth)
-tMoyen = 5.2
+tMoyen = graph_temps_semaine(auth)
 storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
-
-print(storyPointsDispo)
-
-r = requests.get(
-    f"{BASE_URL}{HREF_PROJECT}",
-    auth=auth
-)
-data = r.json()
-#print(json.dumps(data,indent=2))
 
 data = {
     "statusExplanation": {
@@ -446,5 +435,3 @@ r = requests.patch(
 
 exit()
 
-
-# Et en fait ça sert à rien il suffit de faire workPackage["spentTime"]
