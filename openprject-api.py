@@ -57,6 +57,103 @@ HREF_VERSION = f"/api/v3/versions/25"
 
 STORY_POINT_FIBO = [1,2,3,5,8,13,20,40,100]
 
+PREMIERE_SEMAINE = "S3"
+DERNIERE_SEMAINE = ""
+
+def graph_temps_semaine(auth):
+    
+    # Permet de faire le graph sur toute la durée à voir dans un second temps
+    # semaineActuel = semaine_from_date(date.today())
+    # listSemaines = list_semaines(PREMIERE_SEMAINE, semaineActuel)
+
+    r = requests.get(
+        f"{BASE_URL}{HREF_VERSION}",
+        auth=auth
+    )
+    data = r.json()
+
+    sprintName = data["name"]
+    sprintStartSemaine = semaine_from_date(date.fromisoformat(data["startDate"]))
+    sprintEndSemaine = semaine_from_date(date.fromisoformat(data["endDate"]))
+
+    listSemaines = list_semaines(sprintStartSemaine, sprintEndSemaine)
+    
+    dictSemaines = {}
+    for semaine in listSemaines:
+        dictSemaines[semaine] = 0
+
+    r = requests.get(
+        f"{BASE_URL}/api/v3/time_entries",
+        auth=auth
+    )
+    data = r.json()
+
+    for timeEntrie in data["_embedded"]["elements"]:
+        if timeEntrie["_links"]["project"]["href"] == HREF_PROJECT:
+            semaineTimeEntrie = semaine_from_date(date.fromisoformat(timeEntrie["spentOn"]))
+            hoursTimeEntrie = parse_iso_duration(timeEntrie["hours"])
+            dictSemaines[semaineTimeEntrie] += hoursTimeEntrie
+
+    print(json.dumps(dictSemaines,indent=2))
+
+    listHoursSemaine = []
+    for semaine in listSemaines:
+        listHoursSemaine.append(dictSemaines[semaine])
+
+    moyenneHours = statistics.mean(listHoursSemaine)
+ 
+    qc = QuickChart()
+    qc.width = 600
+    qc.height = 300
+    qc.device_pixel_ratio = 2.0
+
+    qc.config = {
+        "type": "line",
+        "data": {
+            "labels": listSemaines,
+            "datasets": [
+                {
+                    "label": "Temps passe",
+                    "data": listHoursSemaine,
+                    "borderColor": "rgba(75, 192, 192, 1)",
+                    "borderWidth": 2,
+                    "fill": False,
+                    "pointRadius": 0,
+                    #"tension": 0.3
+                }
+            ]
+        },
+        "options": {
+            "title": {
+                "display": True,
+                "text": "",
+            },
+            "annotation": {
+                "annotations": [{
+                    "type": "line",
+                    "mode": "horizontal",
+                    "scaleID": "y-axis-0",
+                    "value": moyenneHours,
+                    "borderColor": "red",
+                    "borderWidth": 2,
+                    "label": {
+                        "enabled": True,
+                        "content": "Moyenne : " + str(round(moyenneHours,1)),
+                        "xAdjust": 0,
+                        "yAdjust": 0,
+                    }
+                }]
+            }
+        }
+    }
+
+    qc.to_file("./temps_semaine.png")
+
+    return 0
+
+
+
+
 def graph_story_point(auth):
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
@@ -275,8 +372,9 @@ def graph_burndown(auth):
     return 0
 
 auth = HTTPBasicAuth("apikey", API_KEY)
-graph_burndown(auth)
-graph_story_point(auth)
+#graph_burndown(auth)
+#graph_story_point(auth)
+graph_temps_semaine(auth)
 exit()
 
 
