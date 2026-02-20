@@ -92,20 +92,22 @@ def calc_sp_backlog(auth, sPMoyen, tMoyen):
 def graph_temps_semaine(auth):
     
     # Permet de faire le graph sur toute la durée à voir dans un second temps
-    # semaineActuel = semaine_from_date(date.today())
-    # listSemaines = list_semaines(PREMIERE_SEMAINE, semaineActuel)
+    semaineActuel = semaine_from_date(date.today())
+    listSemaines = list_semaines(PREMIERE_SEMAINE, semaineActuel)
 
-    r = requests.get(
-        f"{BASE_URL}{HREF_SPRINT1}",
-        auth=auth
-    )
-    data = r.json()
-
-    sprintName = data["name"]
-    sprintStartSemaine = semaine_from_date(date.fromisoformat(data["startDate"]))
-    sprintEndSemaine = semaine_from_date(date.fromisoformat(data["endDate"]))
-
-    listSemaines = list_semaines(sprintStartSemaine, sprintEndSemaine)
+    # r = requests.get(
+    #     f"{BASE_URL}{HREF_SPRINT2}",
+    #     auth=auth
+    # )
+    # data = r.json()
+    #
+    # sprintName = data["name"]
+    # #En fait ce graphique doi être fait sur la totalité du projet
+    #
+    # sprintStartSemaine = semaine_from_date(date.fromisoformat(data["startDate"]))
+    # sprintEndSemaine = semaine_from_date(date.fromisoformat(data["endDate"]))
+    #
+    # listSemaines = list_semaines(sprintStartSemaine, sprintEndSemaine)
     
     dictSemaines = {}
     for semaine in listSemaines:
@@ -116,9 +118,12 @@ def graph_temps_semaine(auth):
         auth=auth
     )
     data = r.json()
+   
+    #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
 
     for timeEntrie in data["_embedded"]["elements"]:
-        if timeEntrie["_links"]["project"]["href"] == HREF_PROJECT:
+        if (timeEntrie["_links"]["project"]["href"] == HREF_PROJECT and 
+                timeEntrie["_links"]["user"]["href"] != USER_GESTION):
             semaineTimeEntrie = semaine_from_date(date.fromisoformat(timeEntrie["spentOn"]))
             hoursTimeEntrie = parse_iso_duration(timeEntrie["hours"])
             dictSemaines[semaineTimeEntrie] += hoursTimeEntrie
@@ -192,7 +197,7 @@ def graph_story_point(auth):
     
     listStoryPointXHours = []
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_SPRINT1:
+        if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -295,7 +300,7 @@ def graph_burndown(auth):
     # Récupération des infos du sprint
     # TODO récupérer tous les sprint et garder uniquement le sprint en cours
     r = requests.get(
-        f"{BASE_URL}{HREF_SPRINT1}",
+        f"{BASE_URL}{HREF_SPRINT2}",
         auth=auth
     )
     data = r.json()
@@ -317,7 +322,7 @@ def graph_burndown(auth):
     listWorkPackage = []
 
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_SPRINT1:
+        if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -382,7 +387,7 @@ def graph_burndown(auth):
             "options": {
                 "title": {
                     "display": True,
-                    "text": "SPRINT 1",
+                    "text": "SPRINT 2",
                 },
                 "annotation": {
                     "annotations": [{
@@ -407,6 +412,7 @@ load_dotenv()
 
 BASE_URL = os.getenv("BASE_URL")
 API_KEY = os.getenv("API_KEY")
+PREMIERE_SEMAINE = os.getenv("PREMIERE_SEMAINE")
 HREF_PROJECT = os.getenv("HREF_PROJECT")
 HREF_SPRINT1 = os.getenv("HREF_SPRINT1")
 HREF_SPRINT2 = os.getenv("HREF_SPRINT2")
@@ -414,6 +420,7 @@ HREF_BACKLOG = os.getenv("HREF_BACKLOG")
 DATE_RENDU = os.getenv("DATE_RENDU")
 STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
 GEN_GRAPH = bool(os.getenv("GEN_GRAPH"))
+USER_GESTION = os.getenv("USER_GESTION")
 
 auth = HTTPBasicAuth("apikey", API_KEY)
 
