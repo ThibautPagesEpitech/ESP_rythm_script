@@ -89,7 +89,7 @@ def calc_sp_backlog(auth, sPMoyen, tMoyen):
 
     return storyPointsRestantRendu - sommeStoryPointBacklog
 
-def graph_temps_semaine(auth):
+def graph_temps_semaine(auth,hrefSprint):
     
     # Permet de faire le graph sur toute la durée à voir dans un second temps
     semaineActuel = semaine_from_date(date.today())
@@ -187,17 +187,33 @@ def graph_temps_semaine(auth):
     return round(moyenneHours,1)
 
 
-def graph_story_point(auth):
+def graph_story_point(auth,hrefSprint):
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    ])
+    params = {
+        "filters": filters,
+        "pageSize": 1000
+    }
+
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
     #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
     
     listStoryPointXHours = []
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
+
+        if workPackage["_links"]["version"]["href"] == hrefSprint:
+            print("IN")
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -293,14 +309,14 @@ def graph_story_point(auth):
 
     return round(mu,1)
 
-def graph_burndown(auth):
+def graph_burndown(auth,hrefSprint):
     semaineActuel = semaine_from_date(date.today())
     numSemaineActuel = int(semaineActuel[1:])
     
     # Récupération des infos du sprint
     # TODO récupérer tous les sprint et garder uniquement le sprint en cours
     r = requests.get(
-        f"{BASE_URL}{HREF_SPRINT2}",
+        f"{BASE_URL}{hrefSprint}",
         auth=auth
     )
     data = r.json()
@@ -322,7 +338,7 @@ def graph_burndown(auth):
     listWorkPackage = []
 
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
+        if workPackage["_links"]["version"]["href"] == hrefSprint:
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -424,21 +440,39 @@ USER_GESTION = os.getenv("USER_GESTION")
 
 auth = HTTPBasicAuth("apikey", API_KEY)
 
-graph_burndown(auth)
-sPMoyen = graph_story_point(auth)
-tMoyen = graph_temps_semaine(auth)
-storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
+hrefSprint = HREF_SPRINT1
 
-data = {
-    "statusExplanation": {
-            "raw" : "Nombre de story point restants à attribuer : " + str(storyPointsDispo),
-    }
-}
-r = requests.patch(
-        f"{BASE_URL}{HREF_PROJECT}",
-        json=data,
-        auth=auth
+# graph_burndown(auth,hrefSprint)
+# sPMoyen = graph_story_point(auth,hrefSprint)
+# tMoyen = graph_temps_semaine(auth,hrefSprint)
+# storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
+
+# data = {
+#     "statusExplanation": {
+#             "raw" : "Nombre de story point restants à attribuer : " + str(storyPointsDispo),
+#     }
+# }
+# r = requests.patch(
+#         f"{BASE_URL}{HREF_PROJECT}",
+#         json=data,
+#         auth=auth
+# )
+
+
+# Récupéré les activités d'un work package
+# Trouver l'activité qui note le changement de SP
+# Et récupérer la date
+
+r = requests.get(
+    f"{BASE_URL}/api/v3/work_packages/243/activities",
+    auth=auth
 )
+data = r.json()
+
+#print(data)
+
+print(json.dumps(data,indent=2))
+    
 
 exit()
 
