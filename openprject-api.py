@@ -60,6 +60,8 @@ def plus_proche_avec_index(valeurs, cible):
 #     storyPointsRestantRendu et la somme du backlog
 #  => Est-ce que c'est ok pour le rendu ?
 def calc_sp_backlog(auth, sPMoyen, tMoyen):
+    
+
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
         auth=auth
@@ -112,10 +114,25 @@ def graph_temps_semaine(auth):
     dictSemaines = {}
     for semaine in listSemaines:
         dictSemaines[semaine] = 0
+    
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    ])
+    params = {
+        #"filters": filters,
+        "pageSize": 1000
+    }
+
 
     r = requests.get(
         f"{BASE_URL}/api/v3/time_entries",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
    
@@ -188,9 +205,23 @@ def graph_temps_semaine(auth):
 
 
 def graph_story_point(auth):
+    filters = json.dumps(
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    )
+    params = {
+        #"filters": filters,
+        "pageSize": 1000
+    }
+
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
     #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
@@ -198,6 +229,7 @@ def graph_story_point(auth):
     listStoryPointXHours = []
     for workPackage in data["_embedded"]["elements"]:
         if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
+            
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -206,6 +238,8 @@ def graph_story_point(auth):
             spentTime = parse_iso_duration(workPackage["spentTime"])
             if spentTime != 0: 
                 listStoryPointXHours.append((sP,spentTime))
+
+            print(workPackage["subject"] +" : "+str(sP)+" : "+str(spentTime)+"h")
 
     vals = [y/x for x,y in listStoryPointXHours] 
     mu = statistics.mean(vals) 
@@ -299,9 +333,25 @@ def graph_burndown(auth):
     
     # Récupération des infos du sprint
     # TODO récupérer tous les sprint et garder uniquement le sprint en cours
+
+    filters = json.dumps(
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    )
+    params = {
+        #"filters": filters,
+        "pageSize": 1000
+    }
+
+
     r = requests.get(
         f"{BASE_URL}{HREF_SPRINT2}",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
 
@@ -315,11 +365,14 @@ def graph_burndown(auth):
     # TODO vérifier ce qui se passe si il y a plusieurs "pages"
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
     
     listWorkPackage = []
+
+    #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
 
     for workPackage in data["_embedded"]["elements"]:
         if workPackage["_links"]["version"]["href"] == HREF_SPRINT2:
@@ -328,6 +381,7 @@ def graph_burndown(auth):
             else:
                 sP = workPackage["storyPoints"]
 
+            #print(workPackage["subject"]+" : "+str(sP))
             listWorkPackage.append({
                 "id":workPackage["id"],
                 "storyPoints":sP,
@@ -428,6 +482,8 @@ graph_burndown(auth)
 sPMoyen = graph_story_point(auth)
 tMoyen = graph_temps_semaine(auth)
 storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
+
+print("Nombre de story point restants à attribuer : " + str(storyPointsDispo))
 
 data = {
     "statusExplanation": {
