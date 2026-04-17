@@ -432,6 +432,7 @@ PREMIERE_SEMAINE = os.getenv("PREMIERE_SEMAINE")
 HREF_PROJECT = os.getenv("HREF_PROJECT")
 HREF_SPRINT1 = os.getenv("HREF_SPRINT1")
 HREF_SPRINT2 = os.getenv("HREF_SPRINT2")
+HREF_SPRINT3 = os.getenv("HREF_SPRINT3")
 HREF_BACKLOG = os.getenv("HREF_BACKLOG")
 DATE_RENDU = os.getenv("DATE_RENDU")
 STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
@@ -462,16 +463,44 @@ hrefSprint = HREF_SPRINT1
 # Récupéré les activités d'un work package
 # Trouver l'activité qui note le changement de SP
 # Et récupérer la date
+filters = json.dumps([
+    {
+        "status": {
+            "operator": "*",
+            "values": []
+        }
+    }
+])
+params = {
+    "filters": filters,
+    "pageSize": 1000
+}
 
 r = requests.get(
-    f"{BASE_URL}/api/v3/work_packages/243/activities",
-    auth=auth
+    f"{BASE_URL}{HREF_PROJECT}/work_packages",
+    auth=auth,
+    params=params
 )
 data = r.json()
 
-#print(data)
+for workPackage in data["_embedded"]["elements"]:
 
-print(json.dumps(data,indent=2))
+    if workPackage["_links"]["version"]["href"] in [HREF_SPRINT1, HREF_SPRINT2, HREF_SPRINT3]:
+        r = requests.get(
+            f"{BASE_URL}/api/v3/work_packages/{workPackage["id"]}/activities",
+            auth=auth
+        )
+        data_activities = r.json()
+        for activity in data_activities["_embedded"]["elements"]:
+            for detail in activity["details"]:
+                if "Story" in detail["raw"]:
+                    print(detail["raw"])
+                    print(activity["updated_at"])
+                    print(json.dumps(activity,indent=2))
+
+
+        #print(data)
+
     
 
 exit()
