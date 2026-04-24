@@ -10,6 +10,9 @@ import statistics
 import bisect
 import os
 from dotenv import load_dotenv
+from datetime import datetime, timedelta
+from collections import defaultdict
+from datetime import date
 
 def parse_iso_duration(duration: str) -> float:
     """
@@ -483,25 +486,291 @@ r = requests.get(
 )
 data = r.json()
 
-for workPackage in data["_embedded"]["elements"]:
+modif_projet = {}
 
-    if workPackage["_links"]["version"]["href"] in [HREF_SPRINT1, HREF_SPRINT2, HREF_SPRINT3]:
+for workPackage in data["_embedded"]["elements"]:
+    #print(json.dumps(workPackage["_links"], indent=2))
+    if True or workPackage["_links"]["version"]["href"] in [HREF_SPRINT1, HREF_SPRINT2, HREF_SPRINT3, HREF_BACKLOG]\
+            and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
         r = requests.get(
             f"{BASE_URL}/api/v3/work_packages/{workPackage["id"]}/activities",
             auth=auth
         )
         data_activities = r.json()
         for activity in data_activities["_embedded"]["elements"]:
+            activity_date = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")).date()
+            if (workPackage["id"],activity_date) not in modif_projet:
+                modif_projet[(workPackage["id"],activity_date)] = {"date_version": None, "version": None, "date_sp": None, "sp": None}
             for detail in activity["details"]:
-                if "Story" in detail["raw"]:
-                    print(detail["raw"])
-                    print(activity["updated_at"])
-                    print(json.dumps(activity,indent=2))
+                if "Version" in detail["raw"]: 
+                    if not modif_projet[(workPackage["id"],activity_date)]["version"] or \
+                            modif_projet[(workPackage["id"],activity_date)]["date_version"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                        modif_projet[(workPackage["id"],activity_date)]["date_version"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                        modif_projet[(workPackage["id"],activity_date)]["version"] = detail["raw"].split(" to ")[-1]
+                    
+                if "Story" in detail["raw"]: 
+                    if not modif_projet[(workPackage["id"],activity_date)]["sp"] or \
+                            modif_projet[(workPackage["id"],activity_date)]["date_sp"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                        modif_projet[(workPackage["id"],activity_date)]["date_sp"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                        modif_projet[(workPackage["id"],activity_date)]["sp"] = int(detail["raw"].split(" to ")[-1])
 
 
-        #print(data)
+#print(">>>>>>")
+#print(len(modif_projet))
+#print("::::")
+# for (id, date), value in modif_projet.items():
+#     if value["date_version"] or value["version"] or value["date_sp"] or value["sp"]:
+#         pass
+#         #print(id, date, value)
+#
+result = sorted(
+    [{"id":id_, "date":date_, **value} for (id_, date_), value in modif_projet.items()],
+    key=lambda x: x["date"]  # tri sur la date
+)
+# result = sorted(
+#     [
+#         {"id": id_, "date": d, **value}
+#         for (id_, d), value in modif_projet.items()
+#     ],
+#     key=lambda x: x["date"]
+# )
 
+#print("######")
+#for e in result:
+#    print(e)
+
+
+list_id = []
+list_date = []
+for (id_, date_), value in modif_projet.items():
+    if id_ not in list_id:
+        list_id.append(id_)
+    if date_ not in list_date:
+        list_date.append(date_)
+
+start = date(2026, 2, 12)
+end = date(2026, 4, 30)
+
+list_all_date_sorted = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+
+list_date_sorted = sorted([date_ for date_ in list_date ], key= lambda x: x)
+
+
+
+modif_projet2 = {}
+for id_ in list_id:
+    modif_projet2[id_] = {}
+    for date_ in list_date_sorted:
+        modif_projet2[id_][date_] = [None, None]
+
+"""
+Juste créer un tableau par id qui contient l'évolution de sp et version trié par date
+{
+    "date1" : (None,"Sprint1"),
+    "date2" : (1,None),
+    "date3" : (3,Archive),
+    "date4" : (None,None)
+}
+"""
+for elem in result:
+    modif_projet2[elem["id"]][elem["date"]] = [elem["sp"],elem["version"]]
+
+"""
+Le faire passer par une fonction qui propage :
+[
+    (None, "Sprint1"),
+    (1, "Sprint1"),
+    (3, "Archive"),
+    (3, Archive)
+]
+"""
+for id_ in modif_projet2:
+    sp = None
+    version = None
+    for date_ in modif_projet2[id_]:
+        if modif_projet2[id_][date_][0] != None:
+            sp = modif_projet2[id_][date_][0]
+        else:
+            modif_projet2[id_][date_][0] = sp
+        if modif_projet2[id_][date_][1] != None:
+            version = modif_projet2[id_][date_][1]
+        else:
+            modif_projet2[id_][date_][1] = version
+
+# for id in modif_projet2:
+#     print(">>>>>>>>>>>> ",id)
+#
+#     for date in modif_projet2[id]:
+#         print("    ", date, "  ::  ", modif_projet2[id][date])
+
+dict_sum_sp = {}
+for date_ in list_date_sorted:
+    sum_sp = 0
+    for id_ in modif_projet2:
+        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] not in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
+            sum_sp +=  modif_projet2[id_][date_][0]
+    dict_sum_sp[date_] = sum_sp
+
+list_all_sum_sp = []
+sum_sp = 0
+for i in range(0, len(list_all_date_sorted)):
+    if list_all_date_sorted[i] in dict_sum_sp.keys():
+        sum_sp = dict_sum_sp[list_all_date_sorted[i]]
+    list_all_sum_sp.append(sum_sp)
     
+#for i in range(0, len(list_all_date_sorted)):
+#    print(">>>>>  ", list_all_date_sorted[i], "   :::   ", list_all_sum_sp[i])
+total = 0
+sp_hier = list_all_sum_sp[0]
+print(sp_hier)
+every_day_decrease = sp_hier/len(list_all_sum_sp)
+print(every_day_decrease)
+list_all_sum_sp_decreased = []
+
+for i in range(0, len(list_all_date_sorted)):
+    if i-1 > 0 and list_all_sum_sp[i-1] != list_all_sum_sp[i]:
+        print("--")
+        print(i)
+        print(sp_hier)
+        print(list_all_sum_sp[i] - list_all_sum_sp[i-1])
+        print(len(list_all_sum_sp) - i)
+        every_day_decrease = (sp_hier + list_all_sum_sp[i] - list_all_sum_sp[i-1]) / (len(list_all_sum_sp) - i)
+        sp_hier += (list_all_sum_sp[i] - list_all_sum_sp[i-1])
+        print(every_day_decrease)
+    
+    list_all_sum_sp_decreased.append(sp_hier)
+    sp_hier -= every_day_decrease
+    
+
+if GEN_GRAPH :
+    qc = QuickChart()
+    qc.width = 500
+    qc.height = 300
+    qc.device_pixel_ratio = 2.0
+    qc.config = {
+        "type": "bar",
+        "data": {
+            "labels": list_all_date_sorted,
+            "datasets": [
+                {
+                    "type": "line",
+                    "label": "",
+                    "data": list_all_sum_sp_decreased,
+                    "borderColor": "rgba(22, 163, 74, 1)",
+                    "borderWidth": 2,
+                    "fill": False,
+                    "tension": 0.1,
+                    "pointRadius":0 
+                },
+            ]
+        },
+        "options": {
+            "title": {
+                "display": True,
+                "text": "PREVISION PROJET",
+            },
+            # "annotation": {
+            #     "annotations": [{
+            #         "type": "line",
+            #         "mode": "vertical",
+            #         "scaleID": "x-axis-0",
+            #         "value": semaineActuel,
+            #         "borderColor": "red",
+            #         "borderWidth": 2,
+            #     }]
+            # }
+        }
+    }
+
+    qc.to_file('./nabla_nabla.png')
+
+
+
+# for elem in result:
+#     if elem["sp"] == None: 
+#         if elem["version"] not in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
+#             modif_projet2[elem["id"]][elem["date"]] = (
+#         else:
+#             modif_projet2[elem["id"]][elem["date"]] = None
+#     else:
+#
+#
+#
+#
+#
+#
+# for id in modif_projet2:
+#     sp = 0
+#     for date in modif_projet2[id]:
+#         if sp != modif_projet2[id][date]:
+#             sp = modif_projet2[id][date]
+        
+
+
+
+
+
+
+
+
+
+print("<<<<<<")
+for value in result:
+    if value["date_version"] or value["version"] or value["date_sp"] or value["sp"]:
+        pass
+        #print(value)
+
+
+# tes données dans une liste
+data = result  # <- ici tu mets ta liste de dict
+
+# versions à garder
+VALID_VERSIONS = {"Sprint 1", "Sprint 2", "Sprint 3", "Backlog"}
+
+# 1. Grouper par date
+events_by_date = defaultdict(list)
+for item in data:
+    events_by_date[item["date"]].append(item)
+
+# 2. Trier les dates
+sorted_dates = sorted(events_by_date.keys())
+
+# 3. Etat courant par id
+state = {}  # id -> {"version": ..., "sp": ...}
+
+result = []
+
+for d in sorted_dates:
+    for item in events_by_date[d]:
+        id_ = item["id"]
+
+        if id_ not in state:
+            state[id_] = {"version": None, "sp": 0}
+
+        # update version
+        if item["version"] is not None:
+            version = item["version"]
+
+            # nettoyage des cas "Version deleted (...)"
+            if "Version deleted" in version:
+                state[id_]["version"] = None
+            else:
+                state[id_]["version"] = version
+
+        # update sp
+        if item["sp"] is not None:
+            state[id_]["sp"] = item["sp"]
+
+    # 4. calcul du total
+    total_sp = sum(
+        v["sp"]
+        for v in state.values()
+        if v["version"] in VALID_VERSIONS and v["sp"] is not None
+    )
+
+    result.append((d, total_sp))
+
+#print(result)
 
 exit()
 
