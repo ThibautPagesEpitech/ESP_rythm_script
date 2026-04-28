@@ -463,9 +463,6 @@ hrefSprint = HREF_SPRINT1
 # )
 
 
-# Récupéré les activités d'un work package
-# Trouver l'activité qui note le changement de SP
-# Et récupérer la date
 filters = json.dumps([
     {
         "status": {
@@ -500,7 +497,7 @@ for workPackage in data["_embedded"]["elements"]:
         for activity in data_activities["_embedded"]["elements"]:
             activity_date = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")).date()
             if (workPackage["id"],activity_date) not in modif_projet:
-                modif_projet[(workPackage["id"],activity_date)] = {"date_version": None, "version": None, "date_sp": None, "sp": None}
+                modif_projet[(workPackage["id"],activity_date)] = {"date_version": None, "version": None, "date_sp": None, "sp": None, "date_done":None, "done":False}
             for detail in activity["details"]:
                 if "Version" in detail["raw"]: 
                     if not modif_projet[(workPackage["id"],activity_date)]["version"] or \
@@ -513,32 +510,18 @@ for workPackage in data["_embedded"]["elements"]:
                             modif_projet[(workPackage["id"],activity_date)]["date_sp"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
                         modif_projet[(workPackage["id"],activity_date)]["date_sp"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
                         modif_projet[(workPackage["id"],activity_date)]["sp"] = int(detail["raw"].split(" to ")[-1])
+                
+                if "Status" in detail["raw"]:
+                    if detail["raw"].split(" to ")[-1] == "Developed":
+                        if not modif_projet[(workPackage["id"],activity_date)]["done"] or \
+                                modif_projet[(workPackage["id"],activity_date)]["date_done"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                            modif_projet[(workPackage["id"],activity_date)]["date_done"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                            modif_projet[(workPackage["id"],activity_date)]["done"] = True
 
-
-#print(">>>>>>")
-#print(len(modif_projet))
-#print("::::")
-# for (id, date), value in modif_projet.items():
-#     if value["date_version"] or value["version"] or value["date_sp"] or value["sp"]:
-#         pass
-#         #print(id, date, value)
-#
 result = sorted(
     [{"id":id_, "date":date_, **value} for (id_, date_), value in modif_projet.items()],
     key=lambda x: x["date"]  # tri sur la date
 )
-# result = sorted(
-#     [
-#         {"id": id_, "date": d, **value}
-#         for (id_, d), value in modif_projet.items()
-#     ],
-#     key=lambda x: x["date"]
-# )
-
-#print("######")
-#for e in result:
-#    print(e)
-
 
 list_id = []
 list_date = []
@@ -550,43 +533,41 @@ for (id_, date_), value in modif_projet.items():
 
 start = date(2026, 2, 12)
 end = date(2026, 4, 30)
-
 list_all_date_sorted = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-
 list_date_sorted = sorted([date_ for date_ in list_date ], key= lambda x: x)
-
-
 
 modif_projet2 = {}
 for id_ in list_id:
     modif_projet2[id_] = {}
     for date_ in list_date_sorted:
-        modif_projet2[id_][date_] = [None, None]
+        modif_projet2[id_][date_] = [None, None,False]
 
 """
 Juste créer un tableau par id qui contient l'évolution de sp et version trié par date
+Ajout de True ou False si la feature est dev
 {
-    "date1" : (None,"Sprint1"),
-    "date2" : (1,None),
-    "date3" : (3,Archive),
-    "date4" : (None,None)
+    "date1" : (None,"Sprint1",False),
+    "date2" : (1,None,False),
+    "date3" : (3,Archive,True),
+    "date4" : (None,None,False)
 }
 """
 for elem in result:
-    modif_projet2[elem["id"]][elem["date"]] = [elem["sp"],elem["version"]]
+    modif_projet2[elem["id"]][elem["date"]] = [elem["sp"],elem["version"],elem["done"]]
 
 """
 Le faire passer par une fonction qui propage :
 [
-    (None, "Sprint1"),
-    (1, "Sprint1"),
-    (3, "Archive"),
-    (3, Archive)
+    (None, "Sprint1", False),
+    (1, "Sprint1", False),
+    (3, "Archive", True),
+    (3, Archive, True)
 ]
 """
 for id_ in modif_projet2:
     sp = None
     version = None
+    done = False
     for date_ in modif_projet2[id_]:
         if modif_projet2[id_][date_][0] != None:
             sp = modif_projet2[id_][date_][0]
@@ -596,52 +577,64 @@ for id_ in modif_projet2:
             version = modif_projet2[id_][date_][1]
         else:
             modif_projet2[id_][date_][1] = version
-
-# for id in modif_projet2:
-#     print(">>>>>>>>>>>> ",id)
-#
-#     for date in modif_projet2[id]:
-#         print("    ", date, "  ::  ", modif_projet2[id][date])
+        if modif_projet2[id_][date_][2] != False:
+            done = modif_projet2[id_][date_][2]
+        else:
+            modif_projet2[id_][date_][2] = done
 
 dict_sum_sp = {}
+dict_sum_sp_done = {}
 for date_ in list_date_sorted:
     sum_sp = 0
+    sum_sp_done = 0
     for id_ in modif_projet2:
-        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] not in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
+        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
             sum_sp +=  modif_projet2[id_][date_][0]
+        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"] and modif_projet2[id_][date_][2]:
+            sum_sp_done +=  modif_projet2[id_][date_][0]
     dict_sum_sp[date_] = sum_sp
+    dict_sum_sp_done[date_] = sum_sp_done
+
 
 list_all_sum_sp = []
+list_all_sum_sp_done = []
 sum_sp = 0
+sum_sp_done = 0
 for i in range(0, len(list_all_date_sorted)):
     if list_all_date_sorted[i] in dict_sum_sp.keys():
         sum_sp = dict_sum_sp[list_all_date_sorted[i]]
+    if list_all_date_sorted[i] in dict_sum_sp_done.keys():
+        sum_sp_done = dict_sum_sp_done[list_all_date_sorted[i]]
     list_all_sum_sp.append(sum_sp)
-    
-#for i in range(0, len(list_all_date_sorted)):
-#    print(">>>>>  ", list_all_date_sorted[i], "   :::   ", list_all_sum_sp[i])
+    list_all_sum_sp_done.append(sum_sp_done)
+
+start = date(2026, 1, 9)
+end = date(2026, 2, 11)
+list_all_date_sorted_start = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+list_all_sum_sp_start = [list_all_sum_sp[0] for i in range((end - start).days +1)]
+list_all_sum_sp_done_start = [0 for i in range((end - start).days +1)]
+
+list_all_date_sorted = list_all_date_sorted_start + list_all_date_sorted
+list_all_sum_sp = list_all_sum_sp_start + list_all_sum_sp
+list_all_sum_sp_done = list_all_sum_sp_done_start + list_all_sum_sp_done
+
 total = 0
 sp_hier = list_all_sum_sp[0]
-print(sp_hier)
+sp_done = list_all_sum_sp[0]
 every_day_decrease = sp_hier/len(list_all_sum_sp)
-print(every_day_decrease)
 list_all_sum_sp_decreased = []
+list_all_sum_sp_done_decreased = []
 
 for i in range(0, len(list_all_date_sorted)):
     if i-1 > 0 and list_all_sum_sp[i-1] != list_all_sum_sp[i]:
-        print("--")
-        print(i)
-        print(sp_hier)
-        print(list_all_sum_sp[i] - list_all_sum_sp[i-1])
-        print(len(list_all_sum_sp) - i)
         every_day_decrease = (sp_hier + list_all_sum_sp[i] - list_all_sum_sp[i-1]) / (len(list_all_sum_sp) - i)
         sp_hier += (list_all_sum_sp[i] - list_all_sum_sp[i-1])
-        print(every_day_decrease)
     
     list_all_sum_sp_decreased.append(sp_hier)
     sp_hier -= every_day_decrease
-    
 
+    list_all_sum_sp_done_decreased.append(list_all_sum_sp[i] - list_all_sum_sp_done[i])
+    
 if GEN_GRAPH :
     qc = QuickChart()
     qc.width = 500
@@ -654,9 +647,19 @@ if GEN_GRAPH :
             "datasets": [
                 {
                     "type": "line",
-                    "label": "",
+                    "label": "Prévisionel",
                     "data": list_all_sum_sp_decreased,
                     "borderColor": "rgba(22, 163, 74, 1)",
+                    "borderWidth": 2,
+                    "fill": False,
+                    "tension": 0.1,
+                    "pointRadius":0 
+                },
+                {
+                    "type": "line",
+                    "label": "Réel",
+                    "data": list_all_sum_sp_done_decreased,
+                    "borderColor": "rgba(100, 149, 237, 1)",
                     "borderWidth": 2,
                     "fill": False,
                     "tension": 0.1,
@@ -667,110 +670,12 @@ if GEN_GRAPH :
         "options": {
             "title": {
                 "display": True,
-                "text": "PREVISION PROJET",
+                "text": "PROJET GLOBAL",
             },
-            # "annotation": {
-            #     "annotations": [{
-            #         "type": "line",
-            #         "mode": "vertical",
-            #         "scaleID": "x-axis-0",
-            #         "value": semaineActuel,
-            #         "borderColor": "red",
-            #         "borderWidth": 2,
-            #     }]
-            # }
         }
     }
 
-    qc.to_file('./nabla_nabla.png')
-
-
-
-# for elem in result:
-#     if elem["sp"] == None: 
-#         if elem["version"] not in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
-#             modif_projet2[elem["id"]][elem["date"]] = (
-#         else:
-#             modif_projet2[elem["id"]][elem["date"]] = None
-#     else:
-#
-#
-#
-#
-#
-#
-# for id in modif_projet2:
-#     sp = 0
-#     for date in modif_projet2[id]:
-#         if sp != modif_projet2[id][date]:
-#             sp = modif_projet2[id][date]
-        
-
-
-
-
-
-
-
-
-
-print("<<<<<<")
-for value in result:
-    if value["date_version"] or value["version"] or value["date_sp"] or value["sp"]:
-        pass
-        #print(value)
-
-
-# tes données dans une liste
-data = result  # <- ici tu mets ta liste de dict
-
-# versions à garder
-VALID_VERSIONS = {"Sprint 1", "Sprint 2", "Sprint 3", "Backlog"}
-
-# 1. Grouper par date
-events_by_date = defaultdict(list)
-for item in data:
-    events_by_date[item["date"]].append(item)
-
-# 2. Trier les dates
-sorted_dates = sorted(events_by_date.keys())
-
-# 3. Etat courant par id
-state = {}  # id -> {"version": ..., "sp": ...}
-
-result = []
-
-for d in sorted_dates:
-    for item in events_by_date[d]:
-        id_ = item["id"]
-
-        if id_ not in state:
-            state[id_] = {"version": None, "sp": 0}
-
-        # update version
-        if item["version"] is not None:
-            version = item["version"]
-
-            # nettoyage des cas "Version deleted (...)"
-            if "Version deleted" in version:
-                state[id_]["version"] = None
-            else:
-                state[id_]["version"] = version
-
-        # update sp
-        if item["sp"] is not None:
-            state[id_]["sp"] = item["sp"]
-
-    # 4. calcul du total
-    total_sp = sum(
-        v["sp"]
-        for v in state.values()
-        if v["version"] in VALID_VERSIONS and v["sp"] is not None
-    )
-
-    result.append((d, total_sp))
-
-#print(result)
+    qc.to_file('./projet_global.png')
 
 exit()
 
