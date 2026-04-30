@@ -63,9 +63,24 @@ def plus_proche_avec_index(valeurs, cible):
 #     storyPointsRestantRendu et la somme du backlog
 #  => Est-ce que c'est ok pour le rendu ?
 def calc_sp_backlog(auth, sPMoyen, tMoyen):
+
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    ])
+    params = {
+        "filters": filters,
+        "pageSize": 1000
+    }
+
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
     
@@ -115,14 +130,27 @@ def graph_temps_semaine(auth,hrefSprint):
     dictSemaines = {}
     for semaine in listSemaines:
         dictSemaines[semaine] = 0
+    
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    ])
+    params = {
+        #"filters": filters,
+        "pageSize": 1000
+    }
 
     r = requests.get(
         f"{BASE_URL}/api/v3/time_entries",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
-   
-    #print(json.dumps(data["_embedded"]["elements"][0],indent=2))
+    #print(json.dumps(data["_embedded"]["elements"],indent=2))
 
     for timeEntrie in data["_embedded"]["elements"]:
         if (timeEntrie["_links"]["project"]["href"] == HREF_PROJECT and 
@@ -329,11 +357,23 @@ def graph_burndown(auth,hrefSprint):
 
     list_semaines_sprint = list_semaines(sprint_start_semaine, sprint_end_semaine)
 
-    # Récupération des workPackage du projet
-    # TODO vérifier ce qui se passe si il y a plusieurs "pages"
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
+        }
+    ])
+    params = {
+        "filters": filters,
+        "pageSize": 1000
+    }
+
     r = requests.get(
         f"{BASE_URL}{HREF_PROJECT}/work_packages",
-        auth=auth
+        auth=auth,
+        params=params
     )
     data = r.json()
     
@@ -405,7 +445,7 @@ def graph_burndown(auth,hrefSprint):
             "options": {
                 "title": {
                     "display": True,
-                    "text": "SPRINT 2",
+                    "text": "SPRINT 3",
                 },
                 "annotation": {
                     "annotations": [{
@@ -423,43 +463,6 @@ def graph_burndown(auth,hrefSprint):
         qc.to_file('./burdownChart.png')
 
     return 0
-
-
-
-load_dotenv()
-
-BASE_URL = os.getenv("BASE_URL")
-API_KEY = os.getenv("API_KEY")
-PREMIERE_SEMAINE = os.getenv("PREMIERE_SEMAINE")
-HREF_PROJECT = os.getenv("HREF_PROJECT")
-HREF_SPRINT1 = os.getenv("HREF_SPRINT1")
-HREF_SPRINT2 = os.getenv("HREF_SPRINT2")
-HREF_SPRINT3 = os.getenv("HREF_SPRINT3")
-HREF_BACKLOG = os.getenv("HREF_BACKLOG")
-DATE_RENDU = os.getenv("DATE_RENDU")
-STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
-GEN_GRAPH = bool(os.getenv("GEN_GRAPH"))
-USER_GESTION = os.getenv("USER_GESTION")
-
-auth = HTTPBasicAuth("apikey", API_KEY)
-
-hrefSprint = HREF_SPRINT1
-
-# graph_burndown(auth,hrefSprint)
-# sPMoyen = graph_story_point(auth,hrefSprint)
-# tMoyen = graph_temps_semaine(auth,hrefSprint)
-# storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
-
-# data = {
-#     "statusExplanation": {
-#             "raw" : "Nombre de story point restants à attribuer : " + str(storyPointsDispo),
-#     }
-# }
-# r = requests.patch(
-#         f"{BASE_URL}{HREF_PROJECT}",
-#         json=data,
-#         auth=auth
-# )
 
 def graph_projet_global(auth):
     filters = json.dumps([
@@ -698,7 +701,7 @@ graph_burndown(auth,hrefSprint)
 sPMoyen = graph_story_point(auth,hrefSprint)
 tMoyen = graph_temps_semaine(auth,hrefSprint)
 storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
-graph_projet_global(auth)
+#graph_projet_global(auth)
 
 # data = {
 #     "statusExplanation": {
