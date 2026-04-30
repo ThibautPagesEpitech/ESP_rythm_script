@@ -1,4 +1,4 @@
-#Script d'analyse du projet Rythm Game
+# Script d'analyse du projet Rythm Game
 
 Utilisation :
 1) Installer un environnement virtuel python `python3 -m venv venv`
