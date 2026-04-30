@@ -71,7 +71,7 @@ def calc_sp_backlog(auth, sPMoyen, tMoyen):
     
     sommeStoryPointBacklog = 0
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == HREF_BACKLOG:
+        if workPackage["_links"]["version"]["href"] == HREF_BACKLOG and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
             if not workPackage["storyPoints"]:
                 sommeStoryPointBacklog += random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -215,8 +215,7 @@ def graph_story_point(auth,hrefSprint):
     listStoryPointXHours = []
     for workPackage in data["_embedded"]["elements"]:
 
-        if workPackage["_links"]["version"]["href"] == hrefSprint:
-            print("IN")
+        if workPackage["_links"]["version"]["href"] == hrefSprint and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -341,7 +340,7 @@ def graph_burndown(auth,hrefSprint):
     listWorkPackage = []
 
     for workPackage in data["_embedded"]["elements"]:
-        if workPackage["_links"]["version"]["href"] == hrefSprint:
+        if workPackage["_links"]["version"]["href"] == hrefSprint and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
             if not workPackage["storyPoints"]:
                 sP = random.choice(STORY_POINT_FIBO[:5])
             else:
@@ -462,220 +461,255 @@ hrefSprint = HREF_SPRINT1
 #         auth=auth
 # )
 
-
-filters = json.dumps([
-    {
-        "status": {
-            "operator": "*",
-            "values": []
+def graph_projet_global(auth):
+    filters = json.dumps([
+        {
+            "status": {
+                "operator": "*",
+                "values": []
+            }
         }
+    ])
+    params = {
+        "filters": filters,
+        "pageSize": 1000
     }
-])
-params = {
-    "filters": filters,
-    "pageSize": 1000
-}
 
-r = requests.get(
-    f"{BASE_URL}{HREF_PROJECT}/work_packages",
-    auth=auth,
-    params=params
-)
-data = r.json()
+    r = requests.get(
+        f"{BASE_URL}{HREF_PROJECT}/work_packages",
+        auth=auth,
+        params=params
+    )
+    data = r.json()
 
-modif_projet = {}
+    modif_projet = {}
 
-for workPackage in data["_embedded"]["elements"]:
-    #print(json.dumps(workPackage["_links"], indent=2))
-    if True or workPackage["_links"]["version"]["href"] in [HREF_SPRINT1, HREF_SPRINT2, HREF_SPRINT3, HREF_BACKLOG]\
-            and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
-        r = requests.get(
-            f"{BASE_URL}/api/v3/work_packages/{workPackage["id"]}/activities",
-            auth=auth
-        )
-        data_activities = r.json()
-        for activity in data_activities["_embedded"]["elements"]:
-            activity_date = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")).date()
-            if (workPackage["id"],activity_date) not in modif_projet:
-                modif_projet[(workPackage["id"],activity_date)] = {"date_version": None, "version": None, "date_sp": None, "sp": None, "date_done":None, "done":False}
-            for detail in activity["details"]:
-                if "Version" in detail["raw"]: 
-                    if not modif_projet[(workPackage["id"],activity_date)]["version"] or \
-                            modif_projet[(workPackage["id"],activity_date)]["date_version"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
-                        modif_projet[(workPackage["id"],activity_date)]["date_version"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
-                        modif_projet[(workPackage["id"],activity_date)]["version"] = detail["raw"].split(" to ")[-1]
+    for workPackage in data["_embedded"]["elements"]:
+        #print(json.dumps(workPackage["_links"], indent=2))
+        if True or workPackage["_links"]["version"]["href"] in [HREF_SPRINT1, HREF_SPRINT2, HREF_SPRINT3, HREF_BACKLOG]\
+                and workPackage["_links"]["type"]["href"] == "/api/v3/types/32":
+            r = requests.get(
+                f"{BASE_URL}/api/v3/work_packages/{workPackage["id"]}/activities",
+                auth=auth
+            )
+            data_activities = r.json()
+            for activity in data_activities["_embedded"]["elements"]:
+                activity_date = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")).date()
+                if (workPackage["id"],activity_date) not in modif_projet:
+                    modif_projet[(workPackage["id"],activity_date)] = {"date_version": None, "version": None, "date_sp": None, "sp": None, "date_done":None, "done":False}
+                for detail in activity["details"]:
+                    if "Version" in detail["raw"]: 
+                        if not modif_projet[(workPackage["id"],activity_date)]["version"] or \
+                                modif_projet[(workPackage["id"],activity_date)]["date_version"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                            modif_projet[(workPackage["id"],activity_date)]["date_version"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                            modif_projet[(workPackage["id"],activity_date)]["version"] = detail["raw"].split(" to ")[-1]
+                        
+                    if "Story" in detail["raw"]: 
+                        if not modif_projet[(workPackage["id"],activity_date)]["sp"] or \
+                                modif_projet[(workPackage["id"],activity_date)]["date_sp"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                            modif_projet[(workPackage["id"],activity_date)]["date_sp"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                            modif_projet[(workPackage["id"],activity_date)]["sp"] = int(detail["raw"].split(" to ")[-1])
                     
-                if "Story" in detail["raw"]: 
-                    if not modif_projet[(workPackage["id"],activity_date)]["sp"] or \
-                            modif_projet[(workPackage["id"],activity_date)]["date_sp"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
-                        modif_projet[(workPackage["id"],activity_date)]["date_sp"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
-                        modif_projet[(workPackage["id"],activity_date)]["sp"] = int(detail["raw"].split(" to ")[-1])
-                
-                if "Status" in detail["raw"]:
-                    if detail["raw"].split(" to ")[-1] == "Developed":
-                        if not modif_projet[(workPackage["id"],activity_date)]["done"] or \
-                                modif_projet[(workPackage["id"],activity_date)]["date_done"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
-                            modif_projet[(workPackage["id"],activity_date)]["date_done"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
-                            modif_projet[(workPackage["id"],activity_date)]["done"] = True
+                    if "Status" in detail["raw"]:
+                        if detail["raw"].split(" to ")[-1] == "Developed":
+                            if not modif_projet[(workPackage["id"],activity_date)]["done"] or \
+                                    modif_projet[(workPackage["id"],activity_date)]["date_done"] < datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00")):
+                                modif_projet[(workPackage["id"],activity_date)]["date_done"] = datetime.fromisoformat(activity["updatedAt"].replace("Z", "+00:00"))
+                                modif_projet[(workPackage["id"],activity_date)]["done"] = True
 
-result = sorted(
-    [{"id":id_, "date":date_, **value} for (id_, date_), value in modif_projet.items()],
-    key=lambda x: x["date"]  # tri sur la date
-)
+    result = sorted(
+        [{"id":id_, "date":date_, **value} for (id_, date_), value in modif_projet.items()],
+        key=lambda x: x["date"]  # tri sur la date
+    )
 
-list_id = []
-list_date = []
-for (id_, date_), value in modif_projet.items():
-    if id_ not in list_id:
-        list_id.append(id_)
-    if date_ not in list_date:
-        list_date.append(date_)
+    list_id = []
+    list_date = []
+    for (id_, date_), value in modif_projet.items():
+        if id_ not in list_id:
+            list_id.append(id_)
+        if date_ not in list_date:
+            list_date.append(date_)
 
-start = date(2026, 2, 12)
-end = date(2026, 4, 30)
-list_all_date_sorted = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-list_date_sorted = sorted([date_ for date_ in list_date ], key= lambda x: x)
+    start = date(2026, 2, 12)
+    end = date(2026, 4, 30)
+    list_all_date_sorted = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    list_date_sorted = sorted([date_ for date_ in list_date ], key= lambda x: x)
 
-modif_projet2 = {}
-for id_ in list_id:
-    modif_projet2[id_] = {}
+    modif_projet2 = {}
+    for id_ in list_id:
+        modif_projet2[id_] = {}
+        for date_ in list_date_sorted:
+            modif_projet2[id_][date_] = [None, None,False]
+
+    """
+    Juste créer un tableau par id qui contient l'évolution de sp et version trié par date
+    Ajout de True ou False si la feature est dev
+    {
+        "date1" : (None,"Sprint1",False),
+        "date2" : (1,None,False),
+        "date3" : (3,Archive,True),
+        "date4" : (None,None,False)
+    }
+    """
+    for elem in result:
+        modif_projet2[elem["id"]][elem["date"]] = [elem["sp"],elem["version"],elem["done"]]
+
+    """
+    Le faire passer par une fonction qui propage :
+    [
+        (None, "Sprint1", False),
+        (1, "Sprint1", False),
+        (3, "Archive", True),
+        (3, Archive, True)
+    ]
+    """
+    for id_ in modif_projet2:
+        sp = None
+        version = None
+        done = False
+        for date_ in modif_projet2[id_]:
+            if modif_projet2[id_][date_][0] != None:
+                sp = modif_projet2[id_][date_][0]
+            else:
+                modif_projet2[id_][date_][0] = sp
+            if modif_projet2[id_][date_][1] != None:
+                version = modif_projet2[id_][date_][1]
+            else:
+                modif_projet2[id_][date_][1] = version
+            if modif_projet2[id_][date_][2] != False:
+                done = modif_projet2[id_][date_][2]
+            else:
+                modif_projet2[id_][date_][2] = done
+
+    dict_sum_sp = {}
+    dict_sum_sp_done = {}
     for date_ in list_date_sorted:
-        modif_projet2[id_][date_] = [None, None,False]
+        sum_sp = 0
+        sum_sp_done = 0
+        for id_ in modif_projet2:
+            if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
+                sum_sp +=  modif_projet2[id_][date_][0]
+            if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"] and modif_projet2[id_][date_][2]:
+                sum_sp_done +=  modif_projet2[id_][date_][0]
+        dict_sum_sp[date_] = sum_sp
+        dict_sum_sp_done[date_] = sum_sp_done
 
-"""
-Juste créer un tableau par id qui contient l'évolution de sp et version trié par date
-Ajout de True ou False si la feature est dev
-{
-    "date1" : (None,"Sprint1",False),
-    "date2" : (1,None,False),
-    "date3" : (3,Archive,True),
-    "date4" : (None,None,False)
-}
-"""
-for elem in result:
-    modif_projet2[elem["id"]][elem["date"]] = [elem["sp"],elem["version"],elem["done"]]
 
-"""
-Le faire passer par une fonction qui propage :
-[
-    (None, "Sprint1", False),
-    (1, "Sprint1", False),
-    (3, "Archive", True),
-    (3, Archive, True)
-]
-"""
-for id_ in modif_projet2:
-    sp = None
-    version = None
-    done = False
-    for date_ in modif_projet2[id_]:
-        if modif_projet2[id_][date_][0] != None:
-            sp = modif_projet2[id_][date_][0]
-        else:
-            modif_projet2[id_][date_][0] = sp
-        if modif_projet2[id_][date_][1] != None:
-            version = modif_projet2[id_][date_][1]
-        else:
-            modif_projet2[id_][date_][1] = version
-        if modif_projet2[id_][date_][2] != False:
-            done = modif_projet2[id_][date_][2]
-        else:
-            modif_projet2[id_][date_][2] = done
-
-dict_sum_sp = {}
-dict_sum_sp_done = {}
-for date_ in list_date_sorted:
+    list_all_sum_sp = []
+    list_all_sum_sp_done = []
     sum_sp = 0
     sum_sp_done = 0
-    for id_ in modif_projet2:
-        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"]:
-            sum_sp +=  modif_projet2[id_][date_][0]
-        if modif_projet2[id_][date_][0] != None and modif_projet2[id_][date_][1] in ["Sprint 1", "Sprint 2", "Sprint 3", "Backlog"] and modif_projet2[id_][date_][2]:
-            sum_sp_done +=  modif_projet2[id_][date_][0]
-    dict_sum_sp[date_] = sum_sp
-    dict_sum_sp_done[date_] = sum_sp_done
+    for i in range(0, len(list_all_date_sorted)):
+        if list_all_date_sorted[i] in dict_sum_sp.keys():
+            sum_sp = dict_sum_sp[list_all_date_sorted[i]]
+        if list_all_date_sorted[i] in dict_sum_sp_done.keys():
+            sum_sp_done = dict_sum_sp_done[list_all_date_sorted[i]]
+        list_all_sum_sp.append(sum_sp)
+        list_all_sum_sp_done.append(sum_sp_done)
 
+    start = date(2026, 1, 9)
+    end = date(2026, 2, 11)
+    list_all_date_sorted_start = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    list_all_sum_sp_start = [list_all_sum_sp[0] for i in range((end - start).days +1)]
+    list_all_sum_sp_done_start = [0 for i in range((end - start).days +1)]
 
-list_all_sum_sp = []
-list_all_sum_sp_done = []
-sum_sp = 0
-sum_sp_done = 0
-for i in range(0, len(list_all_date_sorted)):
-    if list_all_date_sorted[i] in dict_sum_sp.keys():
-        sum_sp = dict_sum_sp[list_all_date_sorted[i]]
-    if list_all_date_sorted[i] in dict_sum_sp_done.keys():
-        sum_sp_done = dict_sum_sp_done[list_all_date_sorted[i]]
-    list_all_sum_sp.append(sum_sp)
-    list_all_sum_sp_done.append(sum_sp_done)
+    list_all_date_sorted = list_all_date_sorted_start + list_all_date_sorted
+    list_all_sum_sp = list_all_sum_sp_start + list_all_sum_sp
+    list_all_sum_sp_done = list_all_sum_sp_done_start + list_all_sum_sp_done
 
-start = date(2026, 1, 9)
-end = date(2026, 2, 11)
-list_all_date_sorted_start = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-list_all_sum_sp_start = [list_all_sum_sp[0] for i in range((end - start).days +1)]
-list_all_sum_sp_done_start = [0 for i in range((end - start).days +1)]
+    total = 0
+    sp_hier = list_all_sum_sp[0]
+    sp_done = list_all_sum_sp[0]
+    every_day_decrease = sp_hier/len(list_all_sum_sp)
+    list_all_sum_sp_decreased = []
+    list_all_sum_sp_done_decreased = []
 
-list_all_date_sorted = list_all_date_sorted_start + list_all_date_sorted
-list_all_sum_sp = list_all_sum_sp_start + list_all_sum_sp
-list_all_sum_sp_done = list_all_sum_sp_done_start + list_all_sum_sp_done
+    for i in range(0, len(list_all_date_sorted)):
+        if i-1 > 0 and list_all_sum_sp[i-1] != list_all_sum_sp[i]:
+            every_day_decrease = (sp_hier + list_all_sum_sp[i] - list_all_sum_sp[i-1]) / (len(list_all_sum_sp) - i)
+            sp_hier += (list_all_sum_sp[i] - list_all_sum_sp[i-1])
+        
+        list_all_sum_sp_decreased.append(sp_hier)
+        sp_hier -= every_day_decrease
 
-total = 0
-sp_hier = list_all_sum_sp[0]
-sp_done = list_all_sum_sp[0]
-every_day_decrease = sp_hier/len(list_all_sum_sp)
-list_all_sum_sp_decreased = []
-list_all_sum_sp_done_decreased = []
-
-for i in range(0, len(list_all_date_sorted)):
-    if i-1 > 0 and list_all_sum_sp[i-1] != list_all_sum_sp[i]:
-        every_day_decrease = (sp_hier + list_all_sum_sp[i] - list_all_sum_sp[i-1]) / (len(list_all_sum_sp) - i)
-        sp_hier += (list_all_sum_sp[i] - list_all_sum_sp[i-1])
-    
-    list_all_sum_sp_decreased.append(sp_hier)
-    sp_hier -= every_day_decrease
-
-    list_all_sum_sp_done_decreased.append(list_all_sum_sp[i] - list_all_sum_sp_done[i])
-    
-if GEN_GRAPH :
-    qc = QuickChart()
-    qc.width = 500
-    qc.height = 300
-    qc.device_pixel_ratio = 2.0
-    qc.config = {
-        "type": "bar",
-        "data": {
-            "labels": list_all_date_sorted,
-            "datasets": [
-                {
-                    "type": "line",
-                    "label": "Prévisionel",
-                    "data": list_all_sum_sp_decreased,
-                    "borderColor": "rgba(22, 163, 74, 1)",
-                    "borderWidth": 2,
-                    "fill": False,
-                    "tension": 0.1,
-                    "pointRadius":0 
-                },
-                {
-                    "type": "line",
-                    "label": "Réel",
-                    "data": list_all_sum_sp_done_decreased,
-                    "borderColor": "rgba(100, 149, 237, 1)",
-                    "borderWidth": 2,
-                    "fill": False,
-                    "tension": 0.1,
-                    "pointRadius":0 
-                },
-            ]
-        },
-        "options": {
-            "title": {
-                "display": True,
-                "text": "PROJET GLOBAL",
+        list_all_sum_sp_done_decreased.append(list_all_sum_sp[i] - list_all_sum_sp_done[i])
+        
+    if GEN_GRAPH :
+        qc = QuickChart()
+        qc.width = 500
+        qc.height = 300
+        qc.device_pixel_ratio = 2.0
+        qc.config = {
+            "type": "bar",
+            "data": {
+                "labels": list_all_date_sorted,
+                "datasets": [
+                    {
+                        "type": "line",
+                        "label": "Prévisionel",
+                        "data": list_all_sum_sp_decreased,
+                        "borderColor": "rgba(22, 163, 74, 1)",
+                        "borderWidth": 2,
+                        "fill": False,
+                        "tension": 0.1,
+                        "pointRadius":0 
+                    },
+                    {
+                        "type": "line",
+                        "label": "Réel",
+                        "data": list_all_sum_sp_done_decreased,
+                        "borderColor": "rgba(100, 149, 237, 1)",
+                        "borderWidth": 2,
+                        "fill": False,
+                        "tension": 0.1,
+                        "pointRadius":0 
+                    },
+                ]
             },
+            "options": {
+                "title": {
+                    "display": True,
+                    "text": "PROJET GLOBAL",
+                },
+            }
         }
-    }
 
-    qc.to_file('./projet_global.png')
+        qc.to_file('./projet_global.png')
+
+load_dotenv()
+
+BASE_URL = os.getenv("BASE_URL")
+API_KEY = os.getenv("API_KEY")
+PREMIERE_SEMAINE = os.getenv("PREMIERE_SEMAINE")
+HREF_PROJECT = os.getenv("HREF_PROJECT")
+HREF_SPRINT1 = os.getenv("HREF_SPRINT1")
+HREF_SPRINT2 = os.getenv("HREF_SPRINT2")
+HREF_SPRINT3 = os.getenv("HREF_SPRINT3")
+HREF_BACKLOG = os.getenv("HREF_BACKLOG")
+DATE_RENDU = os.getenv("DATE_RENDU")
+STORY_POINT_FIBO = [int(x) for x in os.getenv("STORY_POINT_FIBO").split(",")]
+GEN_GRAPH = bool(os.getenv("GEN_GRAPH"))
+USER_GESTION = os.getenv("USER_GESTION")
+
+auth = HTTPBasicAuth("apikey", API_KEY)
+hrefSprint = HREF_SPRINT3
+
+graph_burndown(auth,hrefSprint)
+sPMoyen = graph_story_point(auth,hrefSprint)
+tMoyen = graph_temps_semaine(auth,hrefSprint)
+storyPointsDispo = calc_sp_backlog(auth, sPMoyen, tMoyen)
+graph_projet_global(auth)
+
+# data = {
+#     "statusExplanation": {
+#             "raw" : "Nombre de story point restants à attribuer : " + str(storyPointsDispo),
+#     }
+# }
+# r = requests.patch(
+#         f"{BASE_URL}{HREF_PROJECT}",
+#         json=data,
+#         auth=auth
+# )
 
 exit()
 
